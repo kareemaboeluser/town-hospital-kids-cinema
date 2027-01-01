@@ -12,16 +12,18 @@
         { target: '.l2', set: { yPercent: 110 } },
         { target: '.s1-top .kicker', set: { opacity: 0 } },
         { target: '.s1-top .meta', set: { opacity: 0 } },
-        { target: '.band', set: { yPercent: 100 } }
+        /* الباند يبدأ ظاهرًا جزئيًا عند 0vh: المكان يُعرَف من أول إطار، ويكمل صعوده مع التمرير */
+        { target: '.band', set: { yPercent: 18 } }
       ],
       /* الافتتاح بالزمن عند التحميل: عند 0vh لم يتحرك شيء بعد */
       intro: [
         { label: 'التسمية والمنطقة والمواعيد', ms: 0, dur: 260, target: '.s1-top .kicker, .s1-top .meta', to: { opacity: 1 } },
-        { label: 'سطرا العنوان يصعدان من القناع', ms: 120, dur: 340, target: '.l1, .l2', to: { yPercent: 0 } },
-        { label: 'الباند يصعد من الحد السفلي', ms: 340, dur: 700, target: '.band', to: { yPercent: 0 } }
+        { label: 'سطرا العنوان يصعدان من القناع', ms: 120, dur: 340, target: '.l1, .l2', to: { yPercent: 0 } }
       ],
-      /* اللقطة الأولى ساكنة بعد الافتتاح: الصورة موجودة من 0vh، لا تنتظر التمرير */
-      events: []
+      /* حدث واحد مربوط بالتمرير كما في الستوري بورد: الباند يكمل صعوده إلى 36% */
+      events: [
+        { label: 'الباند يكمل صعوده', at: 0.30, dur: 0.34, target: '.band', to: { yPercent: 0 } }
+      ]
     },
     {
       name: 'الخوف', from: 110, to: 190, cut: 'hc', role: 2,
