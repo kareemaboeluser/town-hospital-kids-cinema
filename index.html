@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#F5F0E7">
 <meta name="robots" content="noindex">
 <link rel="preload" href="img/s1-entrance.webp" as="image" fetchpriority="high">
-<script>document.documentElement.style.setProperty("--vh",(window.innerHeight/100)+"px");</script>
+<script>document.documentElement.style.setProperty("--vh",(window.innerHeight/100)+"px");document.documentElement.classList.add("cinema-ok");</script>
 <style>
 @font-face {
   font-family: 'Noto Kufi Arabic';
@@ -237,6 +237,9 @@ img{display:block;max-width:100%}
   .cinema-ok #cinema-scroll{block-size:auto!important}
 }
 
+
+/* أول رسم: اللقطة الأولى بس ظاهرة قبل ما المحرك يشتغل */
+html.cinema-ok .shot:not(#s1){opacity:0;visibility:hidden}
 </style>
 </head>
 <body>

@@ -211,11 +211,15 @@
       }
     });
 
-    /* ---------- initial states ---------- */
+    /* ---------- initial states ----------
+       If the engine boots after the page has already painted, the visitor has
+       seen the opening shot; do not zero it under them. The entrance is an
+       enhancement for a fast boot, not a gate on the first paint. */
+    var bootLate = !!(window.performance && performance.now() > 800);
     layers.forEach(function (el, i) {
       gsap.set(el, { autoAlpha: i === 0 ? 1 : 0 });
     });
-    shots.forEach(function (s) {
+    if (!bootLate) shots.forEach(function (s) {
       s.init.forEach(function (st) {
         var targets = qa(st.target, layers[s.i]);
         if (!targets.length) return;
@@ -228,7 +232,7 @@
        scrolled, so nothing has played. The first shot therefore opens in real
        time on load, and the scroll range carries only what comes after it. */
     var introTl = null;
-    shots.forEach(function (s) {
+    if (!bootLate) shots.forEach(function (s) {
       if (!s.intro.length) return;
       introTl = introTl || gsap.timeline({ delay: opt.introDelay });
       s.intro.forEach(function (e, j) {
