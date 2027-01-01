@@ -17,11 +17,11 @@
       /* الافتتاح بالزمن عند التحميل: عند 0vh لم يتحرك شيء بعد */
       intro: [
         { label: 'التسمية والمنطقة والمواعيد', ms: 0, dur: 260, target: '.s1-top .kicker, .s1-top .meta', to: { opacity: 1 } },
-        { label: 'سطرا العنوان يصعدان من القناع', ms: 120, dur: 340, target: '.l1, .l2', to: { yPercent: 0 } }
+        { label: 'سطرا العنوان يصعدان من القناع', ms: 120, dur: 340, target: '.l1, .l2', to: { yPercent: 0 } },
+        { label: 'الباند يصعد من الحد السفلي', ms: 340, dur: 700, target: '.band', to: { yPercent: 0 } }
       ],
-      events: [
-        { label: 'الباند يصعد من الحد السفلي', at: 0.30, dur: 0.34, target: '.band', to: { yPercent: 0 } }
-      ]
+      /* اللقطة الأولى ساكنة بعد الافتتاح: الصورة موجودة من 0vh، لا تنتظر التمرير */
+      events: []
     },
     {
       name: 'الخوف', from: 110, to: 190, cut: 'hc', role: 2,
@@ -94,7 +94,7 @@
       ]
     },
     {
-      name: 'الباب', from: 540, to: 640, cut: 'none', role: 7,
+      name: 'الباب', from: 540, to: 640, cut: 'none', role: 7, fill: true,
       el: '#s7',
       init: [
         { target: '.door-info', set: { opacity: 0, y: 10 } },

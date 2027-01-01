@@ -43,7 +43,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var CUTS = { none: 1, hc: 1, ca: 1, ds: 1, mc: 1 };
 
   var DEFAULTS = {
@@ -100,7 +100,8 @@
         init: o.init || [],
         intro: o.intro || [],
         events: o.events || [],
-        cutOpts: o.cutOpts || {}
+        cutOpts: o.cutOpts || {},
+        fill: !!o.fill
       };
       var d = num(o.density);
       s.density = d !== null ? d : +(s.events.length / ((to - from) / 100)).toFixed(2);
@@ -140,6 +141,28 @@
       var el = q(s.el);
       if (!el) throw new Error('cinema: no layer for "' + s.name + '" (' + s.el + ')');
       return el;
+    });
+
+    /* ---------- the fill contract ----------
+       A shot's frame is exactly one screen, but its content is often shorter
+       on a tall phone: the leftover then pools at the bottom as dead space.
+       `fill: true` hands the leftover to the shot's first child (the image)
+       and keeps the rest at their own height, so the last line closes the
+       frame instead of floating above it. Documented in cinema.html. */
+    var BASE_ID = 'cinema-base';
+    if (!document.getElementById(BASE_ID)) {
+      var st = document.createElement('style');
+      st.id = BASE_ID;
+      st.textContent =
+        '.cn-fill{display:grid;grid-template-rows:minmax(0,1fr) auto auto;align-content:stretch}' +
+        '.cn-fill>:first-child{min-block-size:0;overflow:hidden}' +
+        '.cn-fill>:first-child img{block-size:100%;object-fit:cover}';
+      document.head.appendChild(st);
+    }
+    shots.forEach(function (s, i) {
+      if (!s.fill) return;
+      layers[i].classList.add('cn-fill');
+      layers[i].setAttribute('data-cn-fill', '');
     });
 
     var EVENTS = [], CUTLOG = [], evSeq = 0;
@@ -313,8 +336,23 @@
       var shotsOut = shots.map(function (s) {
         var from = s.from * k, to = s.to * k, len = to - from;
         var evs = EVENTS.filter(function (e) { return e.shot === s.n; });
+        /* how much of the frame the content leaves empty at the bottom */
+        var el = layers[s.i], slackPx = null, overflowPx = 0;
+        if (el) {
+          var er = el.getBoundingClientRect();
+          var kids = Array.prototype.filter.call(el.children, function (c) {
+            return c.getClientRects().length > 0;
+          });
+          if (kids.length) {
+            var lr = kids[kids.length - 1].getBoundingClientRect();
+            slackPx = Math.round(er.bottom - lr.bottom);
+            overflowPx = slackPx < 0 ? -slackPx : 0;
+            if (slackPx < 0) slackPx = 0;
+          }
+        }
         return {
-          n: s.n, name: s.name, cut: s.cut,
+          n: s.n, name: s.name, cut: s.cut, fill: s.fill,
+          slackPx: slackPx, overflowPx: overflowPx,
           from: +from.toFixed(2), to: +to.toFixed(2), len: +len.toFixed(2),
           felt: +(len * opt.pace / 100).toFixed(2),
           events: evs.length,
