@@ -353,9 +353,16 @@
       log.mechanisms.push('overlap');
 
       /* velocity: the same motion on both sides of the boundary */
+      /* the travel is centred on the CUT, not on the fade window, so the two
+         sides move at one speed where they actually meet. An off-centre
+         window (tail) would otherwise put the fast half of the outgoing's
+         ease against the slow half of the incoming's. */
+      var ts = Math.max(a.from + 0.2, at - w * 0.5);
+      var te = Math.min(b.to - 0.2, at + w * 0.5);
+      var tw = te - ts;
       gsap.set(boxB, { y: travel });
-      tl.to(boxA, { y: -travel, duration: w, ease: stream ? 'none' : 'power2.out' }, winStart);
-      tl.to(boxB, { y: 0, duration: w, ease: stream ? 'none' : 'power2.in' }, winStart);
+      tl.to(boxA, { y: -travel, duration: tw, ease: stream ? 'none' : 'power2.out' }, ts);
+      tl.to(boxB, { y: 0, duration: tw, ease: stream ? 'none' : 'power2.in' }, ts);
       log.mechanisms.push('velocity');
 
       /* easing at the seam */
