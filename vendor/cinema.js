@@ -43,7 +43,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.1.1';
   var CUTS = { none: 1, hc: 1, ca: 1, ds: 1, mc: 1 };
 
   var DEFAULTS = {
@@ -153,16 +153,47 @@
     if (!document.getElementById(BASE_ID)) {
       var st = document.createElement('style');
       st.id = BASE_ID;
+      /* The fill lands on the shot's single wrapper, not on the shot layer:
+         a page lays its content out in a child (.door, .card) and that child
+         is the grid, so styling the layer would style nothing.
+         align-content is doubled on purpose: a page that sets its own
+         align-content on that child (`.cinema-ok .door{align-content:center}`,
+         two classes) otherwise outranks the engine and the fill packs the
+         rows to the middle instead of distributing them. The row template
+         stays at one class so a page can still take over the rows for its
+         own breakpoint. */
       st.textContent =
-        '.cn-fill{display:grid;grid-template-rows:minmax(0,1fr) auto auto;align-content:stretch}' +
-        '.cn-fill>:first-child{min-block-size:0;overflow:hidden}' +
-        '.cn-fill>:first-child img{block-size:100%;object-fit:cover}';
+        '[data-cn-box]{display:grid;grid-template-rows:minmax(0,1fr) auto auto}' +
+        '[data-cn-box][data-cn-box]{align-content:stretch}' +
+        '[data-cn-box]>:first-child{min-block-size:0;overflow:hidden}' +
+        '[data-cn-box]>:first-child img{block-size:100%;object-fit:cover}';
       document.head.appendChild(st);
+    }
+    /* the box that holds the content, found by walking the single-child chain
+       down from the layer: a page wraps its shot in .frame > .door and the
+       grid is the deepest of those, not the layer itself */
+    function contentBox(layer) {
+      var el = layer;
+      for (var guard = 0; guard < 8; guard++) {
+        var kids = Array.prototype.filter.call(el.children, function (c) {
+          return c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE';
+        });
+        if (kids.length !== 1) break;
+        var ownText = false;
+        for (var n = el.firstChild; n; n = n.nextSibling) {
+          if (n.nodeType === 3 && n.textContent.replace(/\s/g, '').length) { ownText = true; break; }
+        }
+        if (ownText) break;
+        el = kids[0];
+      }
+      return el;
     }
     shots.forEach(function (s, i) {
       if (!s.fill) return;
       layers[i].classList.add('cn-fill');
       layers[i].setAttribute('data-cn-fill', '');
+      var box = contentBox(layers[i]);
+      box.setAttribute('data-cn-box', '');
     });
 
     var EVENTS = [], CUTLOG = [], evSeq = 0;
@@ -327,6 +358,33 @@
     syncA11y();
 
     /* ---------- measurement ---------- */
+    /* the visible text and media blocks inside a shot, merged and ordered,
+       with their offsets from the frame's top edge */
+    function blocksOf(layer) {
+      var fr = layer.getBoundingClientRect(), vis = [];
+      Array.prototype.forEach.call(layer.querySelectorAll('*'), function (el) {
+        var cs = global.getComputedStyle(el);
+        if (cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.06) return;
+        var hasText = false;
+        for (var n = el.firstChild; n; n = n.nextSibling) {
+          if (n.nodeType === 3 && n.textContent.replace(/\s/g, '').length > 1) { hasText = true; break; }
+        }
+        var isMedia = el.tagName === 'IMG' || el.tagName === 'FIGURE' || el.tagName === 'PICTURE';
+        if (!hasText && !isMedia) return;
+        var b = el.getBoundingClientRect();
+        if (b.height < 4 || b.width < 4) return;
+        vis.push({ top: Math.round(b.top - fr.top), bot: Math.round(b.bottom - fr.top) });
+      });
+      vis.sort(function (a, b) { return a.top - b.top; });
+      var out = [];
+      vis.forEach(function (v) {
+        var last = out[out.length - 1];
+        if (last && v.top <= last.bot + 2) last.bot = Math.max(last.bot, v.bot);
+        else out.push({ top: v.top, bot: v.bot });
+      });
+      return out;
+    }
+
     function measure() {
       var h = window.innerHeight;
       var spacerVh = spacer.offsetHeight / h * 100;
@@ -336,23 +394,28 @@
       var shotsOut = shots.map(function (s) {
         var from = s.from * k, to = s.to * k, len = to - from;
         var evs = EVENTS.filter(function (e) { return e.shot === s.n; });
-        /* how much of the frame the content leaves empty at the bottom */
-        var el = layers[s.i], slackPx = null, overflowPx = 0;
+        /* how much of the frame the content leaves empty: read from the
+           visible blocks themselves, not the shot's direct children, because
+           a shot usually wraps its content in one element that fills the frame
+           and would always report zero */
+        var el = layers[s.i], slackPx = null, overflowPx = 0, gapPx = 0;
         if (el) {
-          var er = el.getBoundingClientRect();
-          var kids = Array.prototype.filter.call(el.children, function (c) {
-            return c.getClientRects().length > 0;
-          });
-          if (kids.length) {
-            var lr = kids[kids.length - 1].getBoundingClientRect();
-            slackPx = Math.round(er.bottom - lr.bottom);
+          var blocks = blocksOf(el);
+          if (blocks.length) {
+            var er = el.getBoundingClientRect();
+            var lastB = blocks[blocks.length - 1].bot;
+            slackPx = Math.round(er.height - lastB);
             overflowPx = slackPx < 0 ? -slackPx : 0;
             if (slackPx < 0) slackPx = 0;
+            for (var bi = 1; bi < blocks.length; bi++) {
+              gapPx = Math.max(gapPx, blocks[bi].top - blocks[bi - 1].bot);
+            }
+            gapPx = Math.round(gapPx);
           }
         }
         return {
           n: s.n, name: s.name, cut: s.cut, fill: s.fill,
-          slackPx: slackPx, overflowPx: overflowPx,
+          slackPx: slackPx, overflowPx: overflowPx, gapPx: gapPx,
           from: +from.toFixed(2), to: +to.toFixed(2), len: +len.toFixed(2),
           felt: +(len * opt.pace / 100).toFixed(2),
           events: evs.length,
@@ -393,9 +456,14 @@
 
     /* the exact list the rhythm checker eats */
     function checkerList() {
-      return shots.map(function (s) {
+      var h = window.innerHeight;
+      var last = measure().shots;
+      return shots.map(function (s, i) {
         var o = { name: s.name, from: s.from, to: s.to, cut: s.cut, density: s.density };
         if (s.role) o.role = s.role;
+        var m = last[i];
+        if (m && m.slackPx !== null && m.slackPx !== undefined) o.slack = +(m.slackPx / h * 100).toFixed(1);
+        if (m && m.gapPx !== undefined) o.gap = +(m.gapPx / h * 100).toFixed(1);
         return o;
       });
     }
