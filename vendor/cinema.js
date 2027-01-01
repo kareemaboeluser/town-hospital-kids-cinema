@@ -215,7 +215,7 @@
        If the engine boots after the page has already painted, the visitor has
        seen the opening shot; do not zero it under them. The entrance is an
        enhancement for a fast boot, not a gate on the first paint. */
-    var bootLate = !!(window.performance && performance.now() > 800);
+    var bootLate = !!window.__painted || !!(window.performance && performance.now() > 800);
     layers.forEach(function (el, i) {
       gsap.set(el, { autoAlpha: i === 0 ? 1 : 0 });
     });

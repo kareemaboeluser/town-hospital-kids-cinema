@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#F5F0E7">
 <meta name="robots" content="noindex">
 <link rel="preload" href="img/s1-entrance.webp" as="image" fetchpriority="high">
-<script>document.documentElement.style.setProperty("--vh",(window.innerHeight/100)+"px");document.documentElement.classList.add("cinema-ok");</script>
+<script>document.documentElement.style.setProperty("--vh",(window.innerHeight/100)+"px");document.documentElement.classList.add("cinema-ok");document.addEventListener("DOMContentLoaded",function(){requestAnimationFrame(function(){window.__painted=true;});});</script>
 <style>
 @font-face {
   font-family: 'Noto Kufi Arabic';
@@ -339,10 +339,17 @@ html.cinema-ok .shot:not(#s1){opacity:0;visibility:hidden}
 </div>
 </div>
 
-<script defer src="vendor/gsap.min.js"></script>
-<script defer src="vendor/ScrollTrigger.min.js"></script>
-<script defer src="vendor/lenis.min.js"></script>
-<script defer src="vendor/cinema.js"></script>
-<script defer src="page.js"></script>
+<script>
+/* المحرك بيتحمّل بعد أول رسم: الصفحة بتظهر كاملة الأول، والسينما بتركب عليها */
+(function(){
+  function boot(){
+    var files=['vendor/gsap.min.js','vendor/ScrollTrigger.min.js','vendor/lenis.min.js','vendor/cinema.js','page.js'];
+    for (var i=0;i<files.length;i++){var s=document.createElement('script');s.src=files[i];s.async=false;document.body.appendChild(s);}
+  }
+  function after(){ requestAnimationFrame(function(){ requestAnimationFrame(function(){ setTimeout(boot,0); }); }); }
+  if (document.readyState==='complete'||document.readyState==='interactive') after();
+  else document.addEventListener('DOMContentLoaded',after);
+})();
+</script>
 </body>
 </html>
