@@ -27,6 +27,7 @@
     },
     {
       name: 'الخوف', from: 110, to: 190, cut: 'hc', role: 2,
+      seam: { ms: 440, mode: 'through', ease: 'soft', travel: 0.26, tail: 0.7 },
       el: '#s2',
       init: [
         { target: '.floor', set: { scaleX: 0 } },
@@ -42,6 +43,7 @@
     },
     {
       name: 'بنقعد على الأرض', from: 190, to: 250, cut: 'hc', role: 3,
+      seam: { ms: 460, mode: 'through', ease: 'soft', travel: 0.24, tail: 0.7 },
       el: '#s3',
       init: [
         { target: '.s3-big', set: { opacity: 0 } },
@@ -54,6 +56,7 @@
     },
     {
       name: 'الغرفة', from: 250, to: 450, cut: 'none', role: 4,
+      seam: { ms: 560, mode: 'through', ease: 'soft', travel: 0.14, carry: '.s3-big' },
       el: '#s4',
       init: [
         { target: '.s4-photo', set: { scale: 1.02 } },
@@ -70,6 +73,7 @@
     },
     {
       name: 'الكشف', from: 450, to: 500, cut: 'hc', role: 5,
+      seam: { ms: 480, mode: 'through', ease: 'soft', travel: 0.12, carry: '.s4-photo' },
       el: '#s5',
       init: [
         { target: '.n1', set: { opacity: 0, y: 12 } },
@@ -85,6 +89,7 @@
     },
     {
       name: 'الكلام اللي بعدها', from: 500, to: 540, cut: 'hc', role: 6,
+      seam: { ms: 440, mode: 'through', ease: 'stream', travel: 0.24 },
       el: '#s6',
       init: [
         { target: '.quote', set: { opacity: 0 } },
@@ -97,6 +102,7 @@
     },
     {
       name: 'الباب', from: 540, to: 640, cut: 'none', role: 7, fill: true,
+      seam: { ms: 600, mode: 'through', ease: 'soft', travel: 0.14, carry: '.quote' },
       el: '#s7',
       init: [
         { target: '.door-info', set: { opacity: 0, y: 10 } },

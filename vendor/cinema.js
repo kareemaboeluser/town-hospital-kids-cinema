@@ -43,7 +43,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.1.1';
+  var VERSION = '1.2.0';
   var CUTS = { none: 1, hc: 1, ca: 1, ds: 1, mc: 1 };
 
   var DEFAULTS = {
@@ -101,6 +101,7 @@
         intro: o.intro || [],
         events: o.events || [],
         cutOpts: o.cutOpts || {},
+        seam: o.seam || null,
         fill: !!o.fill
       };
       var d = num(o.density);
@@ -268,6 +269,144 @@
       });
     });
 
+    /* ---------- seams: how a boundary is played ----------
+       A cut is an event with no duration: at the boundary one layer is on and
+       the next is off, in the same frame. Four mechanisms give the boundary a
+       duration, and each is opt-in per shot:
+
+         overlap   both shots are on screen for `ms`, crossfading
+         velocity  the outgoing content and the incoming content move at the
+                   same speed and direction across the window ('stream'), or
+                   both come to rest at the boundary ('soft')
+         easing    decelerate out, accelerate in, instead of linear
+         carry     one element from the outgoing shot is cloned into the stage
+                   and stays visible across the boundary, so the eye has an
+                   anchor that never cuts
+
+       None of them changes a shot's length, its event count or its density:
+       they live inside the window around the boundary, which the shots
+       already share. */
+    var SEAMLOG = [];
+
+    function stageRect(el) {
+      var r = el.getBoundingClientRect(), s0 = stage.getBoundingClientRect();
+      return { top: r.top - s0.top, left: r.left - s0.left, width: r.width, height: r.height };
+    }
+
+    function buildSeam(a, b, sm, at) {
+      var ms = sm.ms !== undefined ? sm.ms : 360;
+      var w = msToVh(ms);
+      var half = w / 2;
+      /* tail: how much of the window sits AFTER the cut. 0.5 centres it; a
+         larger tail keeps the outgoing alive until the incoming shot's own
+         first event has landed, so no frame is left with faint type only. */
+      var tail = sm.tail !== undefined ? sm.tail : 0.5;
+      var winStart = Math.max(a.from + 0.2, at - w * (1 - tail));
+      var winEnd = Math.min(b.to - 0.2, at + w * tail);
+      w = winEnd - winStart;
+      var stream = sm.ease === 'stream';
+      var push = sm.mode === 'push';
+      var through = sm.mode === 'through' || (!sm.mode && !stream);
+      var travel = (sm.travel !== undefined ? sm.travel : (push ? 1.0 : 0.14)) * window.innerHeight;
+      var boxA = contentBox(layers[a.i]);
+      var boxB = contentBox(layers[b.i]);
+      var log = {
+        between: a.name + ' → ' + b.name, at: at, type: b.cut,
+        ms: Math.round(w * opt.pace / 100 * 1000),
+        overlapMs: Math.round(w * opt.pace / 100 * 1000),
+        mode: sm.mode || 'dissolve',
+        travelPx: Math.round(travel), ease: stream ? 'stream' : 'soft',
+        carried: 0, mechanisms: []
+      };
+
+      /* overlap: both layers on screen for the window.
+         push    the outgoing content slides out and the incoming slides in
+                 from the far side, so the two never sit on top of each other:
+                 one continuous movement through the boundary.
+         dissolve both stay where they are and crossfade, which reads softer
+                 on image-to-image seams and muddier on text-to-text ones. */
+      if (push) {
+        tl.set(layers[b.i], { autoAlpha: 1 }, winStart);
+        tl.set(layers[a.i], { autoAlpha: 0 }, winEnd + 0.01);
+        log.mode = 'push';
+
+      } else if (through) {
+        /* through: the outgoing fades out over the first half and the
+           incoming fades in over the second, with a short stretch where both
+           sit at low opacity. They overlap, but neither is ever opaque at the
+           same time as the other, so two lines of type never fight. */
+        gsap.set(layers[b.i], { opacity: 0 });
+        tl.set(layers[b.i], { visibility: 'visible' }, winStart);
+        tl.to(layers[a.i], { opacity: 0, duration: w * 0.85, ease: 'power2.in' }, winStart);
+        tl.to(layers[b.i], { opacity: 1, duration: w * 0.85, ease: 'power2.out' }, winStart + w * 0.15);
+        tl.set(layers[a.i], { autoAlpha: 0 }, winEnd + 0.01);
+        log.mode = 'through';
+
+      } else {
+        gsap.set(layers[b.i], { opacity: 0 });
+        tl.set(layers[b.i], { visibility: 'visible' }, winStart);
+        tl.to(layers[b.i], { opacity: 1, duration: w * 0.62, ease: 'power2.inOut' }, winStart);
+        tl.to(layers[a.i], { opacity: 0, duration: w * 0.62, ease: 'power2.inOut' }, winStart + w * 0.38);
+        tl.set(layers[a.i], { autoAlpha: 0 }, winEnd + 0.01);
+        log.mode = 'dissolve';
+      }
+      log.mechanisms.push('overlap');
+
+      /* velocity: the same motion on both sides of the boundary */
+      gsap.set(boxB, { y: travel });
+      tl.to(boxA, { y: -travel, duration: w, ease: stream ? 'none' : 'power2.out' }, winStart);
+      tl.to(boxB, { y: 0, duration: w, ease: stream ? 'none' : 'power2.in' }, winStart);
+      log.mechanisms.push('velocity');
+
+      /* easing at the seam */
+      if (!stream) log.mechanisms.push('easing');
+
+      /* carry: one element survives the boundary */
+      var sel = sm.carry && (typeof sm.carry === 'string' ? sm.carry : sm.carry.from);
+      var destSel = sm.carry && typeof sm.carry === 'object' ? sm.carry.to : null;
+      var src = sel ? q(sel, layers[a.i]) : null;
+      if (src) {
+        var clone = src.cloneNode(true);
+        clone.removeAttribute('id');
+        Array.prototype.forEach.call(clone.querySelectorAll('[id]'), function (n) { n.removeAttribute('id'); });
+        var r0 = stageRect(src);
+        clone.style.cssText += ';position:absolute;margin:0;inset:auto;z-index:40;pointer-events:none;' +
+          'top:' + r0.top + 'px;left:' + r0.left + 'px;width:' + r0.width + 'px;height:' + r0.height + 'px;';
+        stage.appendChild(clone);
+        gsap.set(clone, { autoAlpha: 0 });
+        var cfade = sm.carryFade !== undefined ? sm.carryFade : 0.4;
+        /* the clone is placed from the source's LIVE rect at the moment the
+           window opens, not at build time: the source is usually mid-tween */
+        tl.call(function () {
+          var r = stageRect(src);
+          gsap.set(clone, { top: r.top, left: r.left, width: r.width, height: r.height, autoAlpha: 1 });
+          gsap.set(src, { autoAlpha: 0 });   /* one copy on screen, never two */
+        }, null, winStart);
+        tl.to(clone, { autoAlpha: 0, duration: w * cfade, ease: 'power1.in' }, winEnd - w * cfade);
+        var dst = destSel ? q(destSel, layers[b.i]) : null;
+        if (dst) {
+          var r1 = stageRect(dst);
+          tl.to(clone, {
+            top: r1.top, left: r1.left, width: r1.width, height: r1.height,
+            duration: w, ease: 'none'
+          }, winStart);
+          gsap.set(dst, { autoAlpha: 0 });
+          tl.set(dst, { autoAlpha: 1 }, winEnd + 0.01);
+        } else {
+          tl.to(clone, { y: -travel * 0.5, duration: w, ease: stream ? 'none' : 'power2.out' }, winStart);
+        }
+        log.carried = 1;
+        log.carrySel = sel + (destSel ? ' → ' + destSel : ' (stays)');
+        log.mechanisms.push('carry');
+      }
+
+      log.winStart = +winStart.toFixed(2);
+      log.winEnd = +winEnd.toFixed(2);
+      log.ai = a.i; log.bi = b.i;
+      SEAMLOG.push(log);
+      return log;
+    }
+
     /* ---------- the cuts ---------- */
     try {
     shots.forEach(function (a, i) {
@@ -277,7 +416,11 @@
       var o = b.cutOpts || {};
       var log = { between: a.name + ' → ' + b.name, at: at, type: b.cut };
 
-      if (b.cut === 'hc' || b.cut === 'none') {
+      if ((b.cut === 'hc' || b.cut === 'none') && b.seam) {
+        buildSeam(a, b, b.seam, at);
+        return;
+
+      } else if (b.cut === 'hc' || b.cut === 'none') {
         var lag = o.lag !== undefined ? o.lag : (b.cut === 'hc' ? opt.hcLag : opt.noneLag);
         tl.set(layers[b.i], { autoAlpha: 1 }, at);
         tl.set(layers[a.i], { autoAlpha: 0 }, at + lag);
@@ -385,7 +528,27 @@
       return out;
     }
 
-    function measure() {
+    /* one frame of scrub, in vh: at 1.4s per 100vh a 60Hz frame is 1.19vh */
+    function frameVh() { return 100 / opt.pace / 60; }
+
+    /* the speed of the outgoing content just before the boundary and of the
+       incoming content just after it, in px per frame. Continuous means the
+       two numbers are close in size and the same in sign. */
+    function seamSpeeds(sm) {
+      var f = frameVh(), saveY = window.scrollY;
+      var A = layers[sm.ai], B = layers[sm.bi];
+      var boxA = contentBox(A), boxB = contentBox(B);
+      function topOf(el, v) {
+        jump(v); global.ScrollTrigger.update();
+        return el.getBoundingClientRect().top;
+      }
+      var a1 = topOf(boxA, sm.at - f), a2 = topOf(boxA, sm.at);
+      var b1 = topOf(boxB, sm.at), b2 = topOf(boxB, sm.at + f);
+      window.scrollTo(0, saveY); global.ScrollTrigger.update();
+      return { vOut: +((a2 - a1) / 1).toFixed(1), vIn: +((b2 - b1) / 1).toFixed(1) };
+    }
+
+    function measure(withSeams) {
       var h = window.innerHeight;
       var spacerVh = spacer.offsetHeight / h * 100;
       var scrubVh = spacerVh - 100;
@@ -450,7 +613,22 @@
         mapK: +k.toFixed(4),
         totalEvents: EVENTS.length,
         shots: shotsOut,
-        cuts: cuts
+        cuts: cuts,
+        seams: SEAMLOG.map(function (sm) {
+          var o = {
+            between: sm.between, at: sm.at, type: sm.type, mode: sm.mode,
+            ms: sm.ms, travelPx: sm.travelPx, ease: sm.ease,
+            carried: sm.carried, carrySel: sm.carrySel || null,
+            mechanisms: sm.mechanisms
+          };
+          if (withSeams) {
+            var sp = seamSpeeds(sm);
+            o.vOut = sp.vOut; o.vIn = sp.vIn;
+            o.delta = +(Math.abs(sp.vIn - sp.vOut)).toFixed(1);
+            o.continuous = o.delta <= Math.max(2, Math.abs(sp.vOut) * 0.25);
+          }
+          return o;
+        })
       };
     }
 
