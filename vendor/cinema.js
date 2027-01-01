@@ -1,0 +1,398 @@
+/* cinema.js — v1.0.0
+   ------------------------------------------------------------------
+   A shot list drives the page.
+
+   The list is the one the rhythm checker eats (design-system/rhythm.html):
+   per shot a name, from-vh, to-vh, cut type and event density. This file adds
+   the choreography inside each shot and plays the whole thing with GSAP 3,
+   ScrollTrigger and Lenis.
+
+   Load order (all three before this file):
+     <script src=".../gsap.min.js"></script>
+     <script src=".../ScrollTrigger.min.js"></script>
+     <script src=".../lenis.min.js"></script>
+     <script src=".../system/cinema.js"></script>
+
+   Usage:
+     var cinema = Cinema.create({
+       stage: '#cinema-stage',
+       spacer: '#cinema-scroll',
+       shots: [ { name:'الافتتاح', from:0, to:100, cut:'none', el:'#s1',
+                  init:[{target:'.h', set:{yPercent:110}}],
+                  events:[{label:'السطر يصعد', at:0.34, dur:0.22, target:'.h', to:{yPercent:0}}] },
+                ... ]
+     });
+
+   Markup contract:
+     <div id="cinema-scroll">          the spacer; the engine sets its height
+       <div id="cinema-stage">          position:sticky; top:0; height:100vh
+         <section id="s1">…</section>   one layer per shot, absolutely stacked
+       </div>
+     </div>
+
+   The engine never hides content for good: with scripting off, with motion
+   reduced, or with GSAP missing, create() returns null, no class is added and
+   the page stays a plain stack of readable sections. The page's CSS decides
+   what the cinematic state looks like, keyed off html.cinema-ok.
+
+   Felt time: one pace for the whole page, 1.4 s per 100vh. Every duration in a
+   list can be given as a fraction of its shot (`dur`) or in milliseconds
+   (`ms`); both are converted to vh with that pace, so a cut that lasts 600ms
+   in the storyboard occupies 42.9vh of scroll here.
+   ------------------------------------------------------------------ */
+(function (global) {
+  'use strict';
+
+  var VERSION = '1.0.0';
+  var CUTS = { none: 1, hc: 1, ca: 1, ds: 1, mc: 1 };
+
+  var DEFAULTS = {
+    pace: 1.4,            /* seconds per 100vh, the phase-6 factor */
+    stage: '#cinema-stage',
+    spacer: '#cinema-scroll',
+    lenis: { lerp: 0.085, wheelMultiplier: 1, smoothWheel: true },
+    dissolveMs: 600,      /* DS default */
+    motionCutMs: 200,     /* MC landing settle */
+    caTravel: 0.55,       /* CA: how far each side travels, in screens */
+    caWindow: 14,         /* CA: the window before the boundary, in vh */
+    hcLag: 0.8,           /* vh of overlap so an exact-boundary frame is never empty */
+    noneLag: 0.8,
+    introDelay: 0.2        /* s before the load-time intro of the first shot */
+  };
+
+  /* ---------- helpers ---------- */
+  function num(v) {
+    if (v === null || v === undefined || v === '') return null;
+    var n = parseFloat(String(v).replace(/[^\d.\-]/g, ''));
+    return isFinite(n) ? n : null;
+  }
+  function q(sel, root) { return (root || document).querySelector(sel); }
+  function qa(sel, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  }
+  function assign(t) {
+    for (var i = 1; i < arguments.length; i++) {
+      var s = arguments[i];
+      if (!s) continue;
+      for (var k in s) if (Object.prototype.hasOwnProperty.call(s, k)) t[k] = s[k];
+    }
+    return t;
+  }
+
+  /* ---------- the list ---------- */
+  function normalize(list) {
+    if (!Array.isArray(list) || !list.length) throw new Error('cinema: shots must be a non-empty array');
+    var cursor = 0;
+    return list.map(function (o, i) {
+      if (typeof o === 'number') o = { vh: o };
+      var from = num(o.from), to = num(o.to), vh = num(o.vh);
+      if (from === null) from = cursor;
+      if (to === null) to = from + (vh !== null ? vh : 100);
+      if (!(to > from)) throw new Error('cinema: shot ' + (i + 1) + ' ends at or before it starts');
+      var cut = String(o.cut || 'none').toLowerCase();
+      if (!CUTS[cut]) throw new Error('cinema: unknown cut "' + cut + '" on shot ' + (i + 1));
+      var s = {
+        i: i, n: i + 1,
+        name: o.name || ('shot ' + (i + 1)),
+        from: from, to: to, cut: cut,
+        role: num(o.role),
+        el: o.el || ('#shot-' + (i + 1)),
+        init: o.init || [],
+        intro: o.intro || [],
+        events: o.events || [],
+        cutOpts: o.cutOpts || {}
+      };
+      var d = num(o.density);
+      s.density = d !== null ? d : +(s.events.length / ((to - from) / 100)).toFixed(2);
+      cursor = to;
+      return s;
+    });
+  }
+
+  /* ---------- create ---------- */
+  function create(cfg) {
+    var opt = assign({}, DEFAULTS, cfg || {});
+    var shots = normalize(opt.shots);
+    var total = shots[shots.length - 1].to;
+    var root = document.documentElement;
+
+    var reduce = global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || !global.gsap || !global.ScrollTrigger || !global.Lenis) return null;
+
+    var stage = q(opt.stage), spacer = q(opt.spacer);
+    if (!stage || !spacer) throw new Error('cinema: stage and spacer elements are required');
+
+    var gsap = global.gsap;
+    gsap.registerPlugin(global.ScrollTrigger);
+    global.ScrollTrigger.config({ ignoreMobileResize: true });
+
+    function vh() { return window.innerHeight / 100; }
+    function setVH() { root.style.setProperty('--vh', vh() + 'px'); }
+    setVH();
+    root.classList.add('cinema-ok');
+    root.style.setProperty('--cinema-total', total);
+    spacer.style.height = 'calc(var(--vh) * ' + (total + 100) + ')';
+
+    var msToVh = function (ms) { return ms / 1000 / opt.pace * 100; };
+    var px = function (screens) { return function () { return screens * window.innerHeight; }; };
+
+    var layers = shots.map(function (s) {
+      var el = q(s.el);
+      if (!el) throw new Error('cinema: no layer for "' + s.name + '" (' + s.el + ')');
+      return el;
+    });
+
+    var EVENTS = [], CUTLOG = [], evSeq = 0;
+
+    var tl = gsap.timeline({
+      defaults: { ease: 'none' },
+      scrollTrigger: {
+        trigger: spacer,
+        start: 'top top',
+        end: 'bottom bottom',
+        scrub: true,
+        invalidateOnRefresh: true,
+        onUpdate: syncA11y
+      }
+    });
+
+    /* ---------- initial states ---------- */
+    layers.forEach(function (el, i) {
+      gsap.set(el, { autoAlpha: i === 0 ? 1 : 0 });
+    });
+    shots.forEach(function (s) {
+      s.init.forEach(function (st) {
+        var targets = qa(st.target, layers[s.i]);
+        if (!targets.length) return;
+        gsap.set(targets, st.set || {});
+      });
+    });
+
+    /* ---------- the load-time intro ----------
+       A scroll-driven entrance leaves the page blank at 0vh: nothing has been
+       scrolled, so nothing has played. The first shot therefore opens in real
+       time on load, and the scroll range carries only what comes after it. */
+    var introTl = null;
+    shots.forEach(function (s) {
+      if (!s.intro.length) return;
+      introTl = introTl || gsap.timeline({ delay: opt.introDelay });
+      s.intro.forEach(function (e, j) {
+        var targets = qa(e.target, layers[s.i]);
+        if (!targets.length) return;
+        if (e.from) gsap.set(targets, e.from);
+        evSeq++;
+        EVENTS.push({
+          shot: s.n, seq: evSeq, label: e.label || ('intro ' + (j + 1)),
+          at: s.from, dur: 0, atPct: 0, intro: true
+        });
+        introTl.to(targets, assign({}, e.to || {}, {
+          duration: (e.dur !== undefined ? e.dur : 300) / 1000,
+          ease: e.ease || 'power2.out'
+        }), (e.ms || 0) / 1000);
+      });
+    });
+
+    /* ---------- the shots ---------- */
+    shots.forEach(function (s) {
+      var len = s.to - s.from;
+      s.events.forEach(function (e, j) {
+        var at = s.from + (e.at || 0) * len;
+        var dur = e.ms !== undefined ? msToVh(e.ms)
+                : e.dur !== undefined ? e.dur * len
+                : 0;
+        var targets = qa(e.target, layers[s.i]);
+        if (!targets.length) return;
+        evSeq++;
+        EVENTS.push({
+          shot: s.n, seq: evSeq, label: e.label || ('event ' + j),
+          at: +at.toFixed(2), dur: +dur.toFixed(2),
+          atPct: +(((at - s.from) / len) * 100).toFixed(1)
+        });
+        var vars = assign({}, e.to || {}, { duration: dur });
+        if (e.ease) vars.ease = e.ease;
+        tl.to(targets, vars, at);
+      });
+    });
+
+    /* ---------- the cuts ---------- */
+    try {
+    shots.forEach(function (a, i) {
+      var b = shots[i + 1];
+      if (!b) return;
+      var at = a.to;
+      var o = b.cutOpts || {};
+      var log = { between: a.name + ' → ' + b.name, at: at, type: b.cut };
+
+      if (b.cut === 'hc' || b.cut === 'none') {
+        var lag = o.lag !== undefined ? o.lag : (b.cut === 'hc' ? opt.hcLag : opt.noneLag);
+        tl.set(layers[b.i], { autoAlpha: 1 }, at);
+        tl.set(layers[a.i], { autoAlpha: 0 }, at + lag);
+        log.note = 'instant swap' + (lag ? ' with ' + lag + 'vh overlap' : '');
+
+      } else if (b.cut === 'ca') {
+        var win = o.window !== undefined ? o.window : opt.caWindow;
+        var travel = o.travel !== undefined ? o.travel : opt.caTravel;
+        var outs = qa(o.out || '[data-ca-out]', layers[a.i]);
+        var ins = qa(o.in || '[data-ca-in]', layers[b.i]);
+        if (!outs.length || !ins.length) {
+          throw new Error('cinema: CA between "' + a.name + '" and "' + b.name +
+            '" needs out/in elements (cutOpts.out, cutOpts.in)');
+        }
+        gsap.set(ins, { y: px(travel) });
+        tl.set(layers[b.i], { autoAlpha: 1 }, at - win);
+        tl.to(outs, { y: px(-travel), duration: win }, at - win);
+        tl.to(ins, { y: 0, duration: win }, at - win);
+        tl.set(layers[a.i], { autoAlpha: 0 }, at + opt.hcLag);
+        log.note = travel + ' screens of travel over ' + win + 'vh, same speed both sides';
+
+      } else if (b.cut === 'ds') {
+        var d = msToVh(o.ms !== undefined ? o.ms : opt.dissolveMs);
+        gsap.set(layers[b.i], { opacity: 0 });
+        tl.set(layers[b.i], { autoAlpha: 1 }, at);
+        tl.to(layers[b.i], { opacity: 1, duration: d }, at);
+        tl.to(layers[a.i], { opacity: 0, duration: d }, at);
+        tl.set(layers[a.i], { autoAlpha: 0 }, at + d + 0.01);
+        log.note = (o.ms !== undefined ? o.ms : opt.dissolveMs) + 'ms = ' + +d.toFixed(1) + 'vh';
+        log.duration = +d.toFixed(2);
+
+      } else if (b.cut === 'mc') {
+        var settle = msToVh(o.settleMs !== undefined ? o.settleMs : opt.motionCutMs);
+        tl.set(layers[a.i], { autoAlpha: 0 }, at);
+        tl.set(layers[b.i], { autoAlpha: 1 }, at);
+        var anchorIn = o.anchorIn ? q(o.anchorIn, layers[b.i]) : null;
+        if (anchorIn) {
+          gsap.set(anchorIn, { y: 12, autoAlpha: 0 });
+          tl.to(anchorIn, { y: 0, autoAlpha: 1, duration: settle }, at);
+        }
+        log.note = 'number lands in the same frame' + (anchorIn ? ', ' + settle.toFixed(1) + 'vh settle' : '');
+        log.anchor = { out: o.anchorOut || null, in: o.anchorIn || null };
+
+      }
+      CUTLOG.push(log);
+    });
+    } catch (err) {
+      /* a mis-declared cut must not leave the page in the cinematic state */
+      root.classList.remove('cinema-ok');
+      throw err;
+    }
+
+    /* pin the timeline to the full length so 1 unit is exactly 1vh */
+    if (tl.duration() < total) tl.to({}, { duration: 0.001 }, total);
+
+    /* ---------- Lenis ---------- */
+    var lenis = new global.Lenis(assign({}, opt.lenis));
+    lenis.on('scroll', global.ScrollTrigger.update);
+    gsap.ticker.add(function (t) { lenis.raf(t * 1000); });
+    gsap.ticker.lagSmoothing(0);
+
+    /* ---------- accessibility: only the live shot is reachable ---------- */
+    function activeIndex() {
+      var y = window.scrollY - spacer.offsetTop;
+      var v = y / window.innerHeight * 100;
+      for (var i = shots.length - 1; i >= 0; i--) if (v >= shots[i].from) return i;
+      return 0;
+    }
+    function syncA11y() {
+      var a = activeIndex();
+      layers.forEach(function (el, i) {
+        var on = i === a;
+        if (el.getAttribute('aria-hidden') === (on ? 'false' : 'true')) return;
+        el.setAttribute('aria-hidden', on ? 'false' : 'true');
+        if ('inert' in el) el.inert = !on;
+      });
+    }
+    syncA11y();
+
+    /* ---------- measurement ---------- */
+    function measure() {
+      var h = window.innerHeight;
+      var spacerVh = spacer.offsetHeight / h * 100;
+      var scrubVh = spacerVh - 100;
+      var dur = tl.duration();
+      var k = scrubVh / dur;
+      var shotsOut = shots.map(function (s) {
+        var from = s.from * k, to = s.to * k, len = to - from;
+        var evs = EVENTS.filter(function (e) { return e.shot === s.n; });
+        return {
+          n: s.n, name: s.name, cut: s.cut,
+          from: +from.toFixed(2), to: +to.toFixed(2), len: +len.toFixed(2),
+          felt: +(len * opt.pace / 100).toFixed(2),
+          events: evs.length,
+          density: +(evs.length / (len / 100)).toFixed(2),
+          eventPositions: evs.map(function (e) { return { label: e.label, at: e.at, pct: e.atPct }; })
+        };
+      });
+      var cuts = CUTLOG.map(function (c) {
+        var out = { between: c.between, at: +(c.at * k).toFixed(2), type: c.type, note: c.note };
+        if (c.anchor && c.anchor.out && c.anchor.in) {
+          var A = q(c.anchor.out), B = q(c.anchor.in);
+          if (A && B) {
+            var ra = A.getBoundingClientRect(), rb = B.getBoundingClientRect();
+            out.anchorDelta = {
+              dx: +(rb.left - ra.left).toFixed(1),
+              dy: +(rb.top - ra.top).toFixed(1),
+              dw: +(rb.width - ra.width).toFixed(1),
+              dh: +(rb.height - ra.height).toFixed(1)
+            };
+          }
+        }
+        return out;
+      });
+      return {
+        version: VERSION,
+        viewport: { w: window.innerWidth, h: h },
+        pace: opt.pace,
+        totalVh: total,
+        spacerVh: +spacerVh.toFixed(2),
+        scrubVh: +scrubVh.toFixed(2),
+        timelineDuration: +dur.toFixed(2),
+        mapK: +k.toFixed(4),
+        totalEvents: EVENTS.length,
+        shots: shotsOut,
+        cuts: cuts
+      };
+    }
+
+    /* the exact list the rhythm checker eats */
+    function checkerList() {
+      return shots.map(function (s) {
+        var o = { name: s.name, from: s.from, to: s.to, cut: s.cut, density: s.density };
+        if (s.role) o.role = s.role;
+        return o;
+      });
+    }
+
+    function currentVh() { return (window.scrollY - spacer.offsetTop) / window.innerHeight * 100; }
+    function jump(v) {
+      var y = spacer.offsetTop + v / 100 * window.innerHeight;
+      if (lenis && lenis.scrollTo) lenis.scrollTo(y, { immediate: true });
+      else window.scrollTo(0, y);
+      global.ScrollTrigger.update();
+    }
+
+    var rz;
+    window.addEventListener('resize', function () {
+      setVH();
+      clearTimeout(rz);
+      rz = setTimeout(function () { global.ScrollTrigger.refresh(); }, 150);
+    });
+
+    var api = {
+      version: VERSION,
+      shots: shots,
+      events: EVENTS,
+      cuts: CUTLOG,
+      timeline: tl,
+      lenis: lenis,
+      measure: measure,
+      checkerList: checkerList,
+      jump: jump,
+      currentVh: currentVh,
+      syncA11y: syncA11y
+    };
+    if (typeof opt.onReady === 'function') opt.onReady(api);
+    return api;
+  }
+
+  global.Cinema = { version: VERSION, create: create, normalize: normalize, cuts: Object.keys(CUTS) };
+})(window);

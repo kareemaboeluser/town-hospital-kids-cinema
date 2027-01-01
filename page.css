@@ -1,0 +1,142 @@
+/* مستشفى تاون · عيادة الأطفال — السجل الثاني: 640vh، 9.0 ثانية محسوسة، 7 لقطات، بلا قطع أو قطع مباشر فقط */
+:root{
+  --paper:#F5F0E7;
+  --paper-2:#EDE6DA;
+  --ink:#171310;
+  --ink-2:#5B5348;
+  --ink-3:#8A8175;
+  --line:#D9D0C1;
+  --accent:#B4553A;
+  --vh:1svh;
+  --pad:clamp(18px,5.4vw,84px);
+  --font-kufi:'Noto Kufi Arabic',system-ui,sans-serif;
+  --font-naskh:'Noto Naskh Arabic',Georgia,serif;
+  --font-ui:'Plex Arabic',system-ui,-apple-system,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:var(--paper)}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font-ui);overflow-x:hidden}
+img{display:block;max-width:100%}
+::selection{background:var(--accent);color:#fff}
+
+.banner{position:fixed;inset-block-start:0;inset-inline:0;z-index:60;display:flex;justify-content:center;padding-block-start:max(8px,env(safe-area-inset-top));pointer-events:none}
+.banner span{font-size:11.5px;font-weight:500;letter-spacing:.02em;color:var(--paper);background:rgba(23,19,16,.86);border:1px solid rgba(23,19,16,.2);border-radius:999px;padding:5px 14px;backdrop-filter:blur(8px)}
+.skip{position:fixed;inset-block-start:0;inset-inline-start:0;z-index:70;transform:translateY(-200%);background:var(--ink);color:var(--paper);padding:10px 16px;font-size:13px;border-radius:0 0 8px 0}
+.skip:focus{transform:none}
+
+/* ---------- بلا جافاسكربت: أقسام مرصوصة تُقرأ ---------- */
+#cinema-scroll{position:relative;background:var(--paper)}
+#cinema-stage{position:relative;background:var(--paper)}
+.shot{position:relative;padding:calc(var(--vh)*10) var(--pad) calc(var(--vh)*12)}
+.shot + .shot{border-block-start:1px solid var(--line)}
+.frame{position:relative;max-width:1180px;margin-inline:auto}
+.kicker{font-size:12.5px;font-weight:500;letter-spacing:.03em;color:var(--ink-3);margin:0 0 16px}
+.h{margin:0;font-family:var(--font-kufi);font-weight:700;font-size:clamp(32px,6.2vw,80px);line-height:1.06;letter-spacing:-.01em}
+.h .mask{display:block;overflow:hidden;padding-block-end:.06em}
+.h .ln{display:block}
+.meta{margin:20px 0 0;font-size:clamp(13px,1.4vw,15px);color:var(--ink-2)}
+.band{margin:calc(var(--vh)*6) 0 0}
+.band img,.s4-photo,.door-img img{inline-size:100%;block-size:auto;object-fit:cover}
+.voice{font-family:var(--font-naskh);font-size:clamp(22px,3.4vw,44px);line-height:1.4;margin:0}
+.floor{display:none}
+.mass{display:none}
+.s3-big{font-family:var(--font-kufi);font-weight:700;font-size:clamp(28px,6vw,76px);line-height:1.14;margin:0}
+.s3-label{font-size:12.5px;color:var(--ink-3);margin:18px 0 0}
+.steps{list-style:none;margin:calc(var(--vh)*3) 0 0;padding:0}
+.step{font-size:clamp(15px,1.7vw,20px);padding-block:10px;border-block-start:1px solid var(--line);display:flex;gap:12px}
+.step b{font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+.s4-line{margin:calc(var(--vh)*3) 0 0;font-size:clamp(16px,1.8vw,22px);font-weight:500}
+.nums{margin:0}
+.num{margin-block-end:calc(var(--vh)*3)}
+.num .v{direction:ltr;unicode-bidi:isolate;display:block;font-family:var(--font-kufi);font-weight:700;font-size:clamp(30px,5.4vw,66px);line-height:1.02;letter-spacing:-.01em}
+.num .l{display:block;font-size:clamp(13px,1.35vw,16px);color:var(--ink-2);margin-block-start:6px}
+.src{margin:calc(var(--vh)*4) 0 0;font-size:12px;color:var(--ink-3)}
+.quote{margin:0;font-family:var(--font-naskh);font-size:clamp(22px,3.8vw,48px);line-height:1.45}
+.attr{margin:calc(var(--vh)*3) 0 0;font-size:clamp(12.5px,1.3vw,15px);color:var(--ink-2)}
+.door-title{margin:0;font-family:var(--font-kufi);font-weight:700;font-size:clamp(21px,2.8vw,34px);line-height:1.2}
+.door-hours{margin:14px 0 0;font-size:clamp(14px,1.5vw,17px);line-height:1.6;color:var(--ink-2)}
+.door-price{margin:10px 0 0;font-size:clamp(13px,1.4vw,16px);color:var(--ink-3)}
+.door-btn{display:inline-block;margin-block-start:calc(var(--vh)*3.2);background:var(--ink);color:var(--paper);text-decoration:none;font-weight:600;font-size:clamp(14px,1.5vw,17px);padding:13px 22px;border-radius:2px;border:2px solid var(--ink)}
+.door-btn:hover,.door-btn:focus-visible{background:transparent;color:var(--ink)}
+.door-tel{display:inline-block;margin-inline-start:16px;font-size:13.5px;color:var(--ink-2);text-decoration:none;border-block-end:1px solid var(--ink-3);padding-block-end:2px}
+.door-note{margin:calc(var(--vh)*4) 0 0;font-size:11.5px;line-height:1.7;color:var(--ink-3);max-width:54ch}
+
+/* ================= الكادر الثابت ================= */
+.cinema-ok #cinema-scroll{background:var(--paper)}
+.cinema-ok #cinema-stage{position:sticky;inset-block-start:0;block-size:calc(var(--vh)*100);overflow:hidden}
+.cinema-ok .shot{position:absolute;inset:0;padding:0;border:0}
+.cinema-ok .frame{position:absolute;inset:0;max-width:none;margin:0}
+
+/* 1 · الواجهة */
+.cinema-ok .s1-top{position:absolute;inset-inline:var(--pad);inset-block-start:calc(var(--vh)*16)}
+.cinema-ok .band{position:absolute;inset-inline:0;inset-block-end:0;block-size:36%;overflow:hidden;margin:0}
+.cinema-ok .band img{inline-size:100%;block-size:100%;object-fit:cover}
+.cinema-ok .band::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(23,19,16,.28),rgba(23,19,16,0) 46%)}
+
+/* 2 · الخوف */
+.cinema-ok .s2-kicker{position:absolute;inset-inline:var(--pad);inset-block-start:calc(var(--vh)*14)}
+.cinema-ok .voice{position:absolute;inset-inline:var(--pad);inset-block-start:calc(var(--vh)*46);max-inline-size:22ch;text-align:center;margin-inline:auto}
+.cinema-ok .floor{display:block;position:absolute;inset-inline:var(--pad);inset-block-start:calc(var(--vh)*74);block-size:1px;background:var(--ink);transform-origin:right center;opacity:.55}
+.cinema-ok .mass{display:block;position:absolute;inset-block-start:calc(var(--vh)*74);background:var(--ink);border-radius:2px 2px 0 0}
+.cinema-ok .m-small{inset-inline-start:calc(var(--pad) + 6%);inline-size:clamp(30px,4.6vw,52px);block-size:clamp(22px,3vw,34px);border-radius:6px 6px 0 0}
+.cinema-ok .m-big{inset-inline-start:calc(var(--pad) + 17%);inline-size:clamp(62px,9vw,112px);block-size:clamp(36px,5.2vw,62px);border-radius:8px 8px 0 0}
+
+/* 3 · بنقعد على الأرض */
+.cinema-ok .s3-big{position:absolute;inset-inline:var(--pad);inset-block-start:calc(var(--vh)*32);font-size:clamp(30px,7.4vw,104px);line-height:1.1;text-align:center}
+.cinema-ok .s3-label{position:absolute;inset-inline:0;inset-block-start:calc(var(--vh)*68);text-align:center;margin:0}
+
+/* 4 · الغرفة */
+.cinema-ok .s4-photo{position:absolute;inset:0;inline-size:100%;block-size:100%;object-fit:cover}
+.cinema-ok .s4-scrim{position:absolute;inset:0;background:linear-gradient(to top,rgba(23,19,16,.82) 0%,rgba(23,19,16,.55) 38%,rgba(23,19,16,.12) 68%,rgba(23,19,16,0) 100%)}
+.cinema-ok .s4-body{position:absolute;inset-inline:var(--pad);inset-block-end:calc(var(--vh)*10);color:var(--paper)}
+.cinema-ok .s4-kicker{color:rgba(245,240,231,.72)}
+.cinema-ok .steps{margin:0;max-inline-size:38ch}
+.cinema-ok .step{border-block-start:1px solid rgba(245,240,231,.22);color:var(--paper)}
+.cinema-ok .step b{color:#E8A88F}
+.cinema-ok .s4-line{margin-block-start:calc(var(--vh)*3);color:var(--paper)}
+
+/* 5 · الكشف */
+.cinema-ok .nums{position:absolute;inset-inline-start:var(--pad);inset-block-start:calc(var(--vh)*26)}
+.cinema-ok .num{margin-block-end:calc(var(--vh)*3.4)}
+.cinema-ok .src{position:absolute;inset-inline-start:var(--pad);inset-block-end:calc(var(--vh)*9);margin:0}
+
+/* 6 · الكلام اللي بعدها */
+.cinema-ok .quote{position:absolute;inset-inline:var(--pad);inset-block-start:calc(var(--vh)*30);text-align:center;margin-inline:auto;max-inline-size:24ch}
+.cinema-ok .attr{position:absolute;inset-inline:0;inset-block-start:calc(var(--vh)*64);text-align:center;margin:0}
+
+/* 7 · الباب */
+.cinema-ok .door{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;padding:calc(var(--vh)*9) var(--pad) calc(var(--vh)*7);gap:calc(var(--vh)*3)}
+.cinema-ok .door-img{margin:0;overflow:hidden;aspect-ratio:5/3}
+.cinema-ok .door-img img{inline-size:100%;block-size:100%;object-fit:cover}
+.cinema-ok .door-note{position:absolute;inset-inline:var(--pad);inset-block-end:calc(var(--vh)*3);margin:0}
+
+@media (min-width:820px){
+  .cinema-ok .s1-top{inset-block-start:calc(var(--vh)*18)}
+  .cinema-ok .band{block-size:38%}
+  .cinema-ok .voice{inset-block-start:calc(var(--vh)*44);max-inline-size:24ch}
+  .cinema-ok .s4-body{inset-block-end:calc(var(--vh)*12)}
+  .cinema-ok .door{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);align-items:center;padding:calc(var(--vh)*11) var(--pad) calc(var(--vh)*9)}
+  .cinema-ok .door-img{aspect-ratio:4/3}
+  .cinema-ok .quote{inset-block-start:calc(var(--vh)*28)}
+}
+@media (max-width:819px){
+  .cinema-ok .s1-top{inset-block-start:calc(var(--vh)*13)}
+  .cinema-ok .voice{inset-block-start:calc(var(--vh)*38);font-size:clamp(21px,6.2vw,30px)}
+  .cinema-ok .floor{inset-block-start:calc(var(--vh)*70)}
+  .cinema-ok .mass{inset-block-start:calc(var(--vh)*70)}
+  .cinema-ok .s3-big{inset-block-start:calc(var(--vh)*28);font-size:clamp(28px,9vw,46px)}
+  .cinema-ok .s3-label{inset-block-start:calc(var(--vh)*66)}
+  .cinema-ok .s4-body{inset-block-end:calc(var(--vh)*7)}
+  .cinema-ok .nums{inset-inline:var(--pad);inset-block-start:calc(var(--vh)*22)}
+  .cinema-ok .quote{inset-block-start:calc(var(--vh)*24);font-size:clamp(21px,6.4vw,30px)}
+  .cinema-ok .attr{inset-block-start:calc(var(--vh)*60)}
+  .cinema-ok .door{padding-block-start:calc(var(--vh)*8);align-content:start;gap:calc(var(--vh)*2.6)}
+  .cinema-ok .door-img{aspect-ratio:5/3}
+  .cinema-ok .door-note{inset-block-end:calc(var(--vh)*2.6);font-size:10.5px}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .cinema-ok #cinema-stage{position:static;block-size:auto}
+  .cinema-ok .shot{position:relative;padding:calc(var(--vh)*8) var(--pad)}
+  .cinema-ok #cinema-scroll{block-size:auto!important}
+}
