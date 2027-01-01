@@ -43,7 +43,7 @@
 (function (global) {
   'use strict';
 
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var CUTS = { none: 1, hc: 1, ca: 1, ds: 1, mc: 1 };
 
   var DEFAULTS = {
@@ -265,9 +265,130 @@
         });
         var vars = assign({}, e.to || {}, { duration: dur });
         if (e.ease) vars.ease = e.ease;
+        /* travel: a line that only fades in now comes from a distance and
+           settles. Only events that have no movement of their own get it. */
+        var t = e.to || {};
+        if (t.opacity !== undefined && t.y === undefined && t.yPercent === undefined && t.scale === undefined) {
+          var d0 = (e.travel !== undefined ? e.travel : 0.04) * window.innerHeight;
+          gsap.set(targets, { y: d0 });
+          vars.y = 0;
+          EVENTS[EVENTS.length - 1].travel = +d0.toFixed(1);
+        }
         tl.to(targets, vars, at);
       });
     });
+
+    /* ---------- inside the shot: depth, camera, travel ----------
+       A seam buys the boundary and stops there. What is left is that the shot
+       itself is a plate: it arrives and then waits. Three mechanisms, all
+       continuous over the shot's own length, none of them adding an event:
+
+         depth   the shot's content is split into layers that move at
+                 different rates. The rates are the ladder measured off the
+                 reference: 0.02 to 0.69 of the camera's travel, linear, no
+                 easing. The fastest layer carries a fixed px budget, so the
+                 difference between neighbouring layers stays under half a
+                 pixel per frame, which is what reads as depth rather than as
+                 banding.
+         camera  the whole frame scales across the shot instead of sitting at
+                 one size. 3% is enough for the eye to read something breathing,
+                 and it is linear so it never stops.
+         travel  a line that would otherwise only fade in now comes from a
+                 distance and settles.
+
+       None of this changes a shot's length, its event count or its density:
+       it rides on the shot's existing span and on the events it already has. */
+    var CAMLOG = [];
+    var DEPTH_RATES = [0.02, 0.19, 0.36, 0.52, 0.69];
+
+    function motionLayers(box) {
+      function kidsOf(el) {
+        return Array.prototype.filter.call(el.children, function (c) {
+          return c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE';
+        });
+      }
+      var out = kidsOf(box);
+      /* A text block is one layer, never several: giving the lines inside one
+         block different rates collapses the typography, because the gaps
+         between them are smaller than the travel. Only wrappers that carry no
+         text of their own are opened, so depth separates a photo from a block
+         of type, not a line from the line above it. */
+      function hasOwnText(el) { return (el.textContent || '').trim().length > 0; }
+      for (var pass = 0; pass < 3 && out.length < 4; pass++) {
+        var grown = [];
+        out.forEach(function (el) {
+          var k = kidsOf(el);
+          if (k.length >= 2 && !hasOwnText(el)) grown = grown.concat(k); else grown.push(el);
+        });
+        if (grown.length === out.length) break;
+        out = grown;
+      }
+      return out;
+    }
+
+    function buildCamera(s, layer) {
+      var cam = s.camera || {};
+      var box = contentBox(layer);
+      var len = s.to - s.from;
+      if (!box || len <= 0) return;
+      var scaleD = cam.scale !== undefined ? cam.scale : 0.03;
+      var budget = (cam.depth !== undefined ? cam.depth : 0.14) * window.innerHeight;
+      var frames = Math.max(1, Math.round(len * opt.pace / 100 * 60));
+      var kids = motionLayers(box);
+
+      /* largest block = furthest = slowest; smallest = nearest = fastest */
+      var measured = kids.map(function (el) {
+        var r = el.getBoundingClientRect();
+        return { el: el, area: Math.max(1, r.width * r.height), h: Math.max(1, r.height) };
+      }).sort(function (a, b) { return b.area - a.area; });
+
+      var n = Math.min(measured.length, DEPTH_RATES.length);
+      if (n < 2) { CAMLOG.push({ shot: s.n, name: s.name, len: len, frames: frames, layers: n, rates: [], fastestPx: 0, slowestPx: 0, adjacentPxPerFrame: 0, scaleDelta: scaleD, minPxPerFrame: 0 }); return; }
+      var fastest = DEPTH_RATES[DEPTH_RATES.length - 1];
+      var slowest = DEPTH_RATES[0];
+      var dfMax = (fastest - slowest) / (n - 1);
+      /* the standard: neighbouring layers differ by under half a pixel a
+         frame. That caps the budget a shot can carry. */
+      /* the sub-half-pixel rule is about the relationship between
+         NEIGHBOURING layers, so it only binds from three layers up. A
+         two-plane shot has no neighbour to band against and takes the full
+         budget. */
+      var cap = 0.5 * frames * fastest / dfMax;
+      var T = n >= 3 ? Math.min(budget, cap) : budget;
+
+      var used = [];
+      for (var k = 0; k < n; k++) {
+        var f = slowest + dfMax * k;
+        var halfPx = (f / fastest) * T / 2;
+        var m = measured[k];
+        var pct = halfPx / m.h * 100;
+        /* the layer settles INTO its drawn position as the shot completes,
+           rather than drifting past it: a block that starts below and arrives
+           can never collide with the fixed banner at the top of the frame,
+           and the composition the storyboard drew is exact at the boundary. */
+        tl.fromTo(m.el, { yPercent: +pct.toFixed(3) },
+          { yPercent: 0, duration: len, ease: 'none' }, s.from);
+        used.push({ rate: +f.toFixed(2), px: +(halfPx * 2).toFixed(1) });
+      }
+
+      if (scaleD) {
+        tl.fromTo(box, { scale: 1 }, { scale: 1 + scaleD, duration: len, ease: 'none' }, s.from);
+      }
+
+      var fastestPx = used[used.length - 1].px;
+      var slowestPx = used[0].px;
+      CAMLOG.push({
+        shot: s.n, name: s.name, len: len, frames: frames,
+        layers: used.length, rates: used.map(function (u) { return u.rate; }),
+        budgetPx: +budget.toFixed(1), fastestPx: fastestPx, slowestPx: slowestPx,
+        adjacentPxPerFrame: +(((fastestPx - (used.length > 1 ? used[used.length - 2].px : 0)) / frames)).toFixed(3),
+        scaleDelta: scaleD,
+        scalePxPerFrame: +((scaleD * 100) / frames).toFixed(3),
+        minPxPerFrame: +((slowestPx / frames)).toFixed(3)
+      });
+    }
+
+    shots.forEach(function (s, i) { buildCamera(s, layers[i]); });
 
     /* ---------- seams: how a boundary is played ----------
        A cut is an event with no duration: at the boundary one layer is on and
@@ -619,6 +740,7 @@
         timelineDuration: +dur.toFixed(2),
         mapK: +k.toFixed(4),
         totalEvents: EVENTS.length,
+        camera: CAMLOG,
         shots: shotsOut,
         cuts: cuts,
         seams: SEAMLOG.map(function (sm) {
